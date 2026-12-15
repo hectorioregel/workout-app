@@ -1,10 +1,10 @@
-const CACHE = "workout-v13";
-const VER = "13";
+const CACHE = "workout-v14";
+const VER = "14";
 const ASSETS = [
-  { url: "./index.html?v=13", keys: ["./", "./index.html", "./index.html?v=13"] },
-  { url: "./styles.css?v=13", keys: ["./styles.css", "./styles.css?v=13"] },
-  { url: "./app.js?v=13", keys: ["./app.js", "./app.js?v=13"] },
-  { url: "./manifest.json?v=13", keys: ["./manifest.json", "./manifest.json?v=13"] },
+  { url: "./index.html?v=14", keys: ["./", "./index.html", "./index.html?v=14"] },
+  { url: "./styles.css?v=14", keys: ["./styles.css", "./styles.css?v=14"] },
+  { url: "./app.js?v=14", keys: ["./app.js", "./app.js?v=14"] },
+  { url: "./manifest.json?v=14", keys: ["./manifest.json", "./manifest.json?v=14"] },
   { url: "./icons/icon-192.png", keys: ["./icons/icon-192.png"] },
   { url: "./icons/icon-512.png", keys: ["./icons/icon-512.png"] },
   { url: "./icons/icon-512-maskable.png", keys: ["./icons/icon-512-maskable.png"] },
