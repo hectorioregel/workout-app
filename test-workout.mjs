@@ -439,7 +439,7 @@ ok("mobility warm-up is logged and stays checked", mobility.logged && mobility.c
 await page.evaluate(() => { location.hash = "#/g/day-a"; });
 await page.waitForSelector(".ex-card");
 const dayA = await page.evaluate(() => document.body.innerText);
-ok("day A is home and includes the moved exercises", /Incline DB press/.test(dayA) && /One-arm DB row/.test(dayA) && /55 lb/.test(dayA) && /OPTIONAL/i.test(dayA) && /Push-ups/.test(dayA) && !/Leg curl/.test(dayA));
+ok("day A is home and includes the moved exercises", /Incline DB press/.test(dayA) && /One-arm DB row/.test(dayA) && /55 lb/.test(dayA) && !/Push-ups/i.test(dayA) && !/OPTIONAL/i.test(dayA) && !/Leg curl/.test(dayA));
 const lr = await page.evaluate(() => {
   const card = [...document.querySelectorAll(".ex-card")].find((el) => /One-arm DB row/.test(el.innerText));
   const bug = [...document.querySelectorAll(".ex-card")].find((el) => /Dead bug/.test(el.innerText));
@@ -452,6 +452,8 @@ const lr = await page.evaluate(() => {
 ok("one-arm row logs one number per side", lr.left === 0 && lr.right === 0 && /per side/.test(dayA), JSON.stringify(lr));
 await page.evaluate(() => { location.hash = "#/g/day-b"; });
 await page.waitForFunction(() => /Dead bug/.test(document.body.innerText) && /DB hip thrust/.test(document.body.innerText));
+const dayBText = await page.evaluate(() => document.body.innerText);
+ok("day B has no optional push-ups", /DB Romanian deadlift/.test(dayBText) && /Dead bug/.test(dayBText) && /DB hip thrust/.test(dayBText) && !/Push-ups/i.test(dayBText) && !/OPTIONAL/i.test(dayBText), dayBText.replace(/\s+/g, " ").slice(0, 180));
 const bugSides = await page.evaluate(() => {
   const bug = [...document.querySelectorAll(".ex-card")].find((el) => /Dead bug/.test(el.innerText));
   return bug ? bug.querySelectorAll("[data-side]").length : -1;
@@ -577,6 +579,113 @@ const once = await page.evaluate(() => {
   return { reps: squat.history[0].sets[0].reps, bench: bench.sets[0].weight };
 });
 ok("a later reload keeps new history", once.reps === 12 && once.bench === 70, JSON.stringify(once));
+
+await page.evaluate(() => {
+  const d = JSON.parse(localStorage.getItem("hector-workout-v1"));
+  const today = new Date();
+  const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  let push = null;
+  for (const group of d.groups) {
+    group.exercises = group.exercises.filter((exercise) => {
+      if (exercise.id !== "b-push") return true;
+      push = exercise;
+      return false;
+    });
+  }
+  push = push || {
+    id: "b-push",
+    name: "Push-ups",
+    isBodyweight: true,
+    notes: "2 reps short of failure",
+    sets: [{ targetReps: 8, weight: 0 }, { targetReps: 8, weight: 0 }, { targetReps: 8, weight: 0 }],
+    history: []
+  };
+  push.optionalHome = true;
+  push.history = [{ id: "push-log", date: "2026-12-01", sets: [{ reps: 15, weight: 0 }, { reps: 12, weight: 0 }, { reps: 10, weight: 0 }] }];
+  push.sets = [{ targetReps: 8, weight: 0 }, { targetReps: 8, weight: 0 }, { targetReps: 8, weight: 0 }];
+  const dayB = d.groups.find((group) => group.id === "day-b");
+  dayB.exercises.push(push);
+  dayB.exercises.push({
+    id: "custom-carry",
+    name: "Farmer carry",
+    sets: [{ targetReps: 40, weight: 55 }],
+    history: [{ id: "carry-log", date: "2026-12-09", sets: [{ reps: 40, weight: 55 }] }]
+  });
+  const squat = d.groups.find((group) => group.id === "day-a").exercises.find((exercise) => exercise.id === "a-squat");
+  squat.sets.forEach((set) => { set.weight = 60; });
+  squat.history = [{ id: "squat-log", date: "2026-12-10", sets: [{ reps: 12, weight: 60 }, { reps: 12, weight: 60 }, { reps: 12, weight: 60 }] }];
+  const superman = d.groups.find((group) => group.id === "day-c").exercises.find((exercise) => exercise.id === "c-superman");
+  superman.history = [{ id: "super-log", date: "2026-12-08", sets: [{ reps: 12, weight: 0 }, { reps: 11, weight: 0 }, { reps: 10, weight: 0 }] }];
+  d.mobilityLog = [{ date: "2026-12-10", groupId: "day-a" }, { date: "2026-12-11", groupId: "day-c" }];
+  d.installTipDismissed = true;
+  d.runs = [{ id: "keep-me", date: "2026-11-02", distanceMiles: 2 }];
+  d.activeSession = { date: iso, exercises: { "a-squat": { sets: [{ reps: 10, weight: 60, done: true }] } }, mobility: {} };
+  d.planRev = 13;
+  localStorage.setItem("hector-workout-v1", JSON.stringify(d));
+});
+await page.reload({ waitUntil: "networkidle0" });
+await page.evaluate(() => { location.hash = "#/g/day-a"; });
+await page.waitForFunction(() => /Goblet squat/.test(document.body.innerText));
+const keptHome = await page.evaluate(() => document.body.innerText);
+ok("saved day A still hides optional push-ups", /Goblet squat/.test(keptHome) && !/Push-ups/i.test(keptHome) && !/OPTIONAL/i.test(keptHome), keptHome.replace(/\s+/g, " ").slice(0, 160));
+await page.evaluate(() => { location.hash = "#/g/day-b"; });
+await page.waitForFunction(() => /Farmer carry/.test(document.body.innerText));
+const keptB = await page.evaluate(() => document.body.innerText);
+ok("saved day B keeps other exercises and hides push-ups", /Farmer carry/.test(keptB) && /Dead bug/.test(keptB) && !/Push-ups/i.test(keptB) && !/OPTIONAL/i.test(keptB), keptB.replace(/\s+/g, " ").slice(0, 180));
+await page.evaluate(() => { location.hash = "#/g/day-c"; });
+await page.waitForFunction(() => /Supermans/.test(document.body.innerText) && /Push-ups/.test(document.body.innerText));
+const keptGym = await page.evaluate(() => {
+  const cards = [...document.querySelectorAll(".ex-card h3")].map((el) => el.textContent.trim());
+  const push = document.querySelector("[data-ex='b-push']");
+  const superman = document.querySelector("[data-ex='c-superman']");
+  return {
+    cards,
+    push: push ? push.innerText : "",
+    superman: superman ? superman.innerText : ""
+  };
+});
+ok("saved day C still ends with supermans and push-ups",
+  keptGym.cards.indexOf("Supermans") === keptGym.cards.length - 2
+  && keptGym.cards.indexOf("Push-ups") === keptGym.cards.length - 1
+  && /2 s hold at the top/.test(keptGym.superman)
+  && /2 reps short of failure/.test(keptGym.push)
+  && /done at home after the gym/.test(keptGym.push),
+  JSON.stringify(keptGym.cards));
+const preserved = await page.evaluate(() => {
+  const d = JSON.parse(localStorage.getItem("hector-workout-v1"));
+  const all = d.groups.flatMap((group) => group.exercises);
+  const squat = all.find((exercise) => exercise.id === "a-squat");
+  const push = all.find((exercise) => exercise.id === "b-push");
+  const superman = all.find((exercise) => exercise.id === "c-superman");
+  const carry = all.find((exercise) => exercise.id === "custom-carry");
+  const pushGroup = d.groups.find((group) => (group.exercises || []).some((exercise) => exercise.id === "b-push"));
+  return {
+    planRev: d.planRev,
+    squatWeight: squat.sets[0].weight,
+    squatReps: squat.history[0].sets[0].reps,
+    pushReps: push.history[0].sets.map((set) => set.reps).join(","),
+    pushGroup: pushGroup && pushGroup.id,
+    superReps: superman.history[0].sets[0].reps,
+    carry: carry && carry.history[0].sets[0].reps,
+    mobility: (d.mobilityLog || []).length,
+    runs: (d.runs || []).length,
+    session: d.activeSession && d.activeSession.exercises["a-squat"].sets[0].reps,
+    dismissed: d.installTipDismissed === true
+  };
+});
+ok("existing logs, weights, and other saved data stay put",
+  preserved.planRev === 13
+  && preserved.squatWeight === 60
+  && preserved.squatReps === 12
+  && preserved.pushReps === "15,12,10"
+  && preserved.pushGroup === "day-b"
+  && preserved.superReps === 12
+  && preserved.carry === 40
+  && preserved.mobility === 2
+  && preserved.runs === 1
+  && preserved.session === 10
+  && preserved.dismissed,
+  JSON.stringify(preserved));
 
 const failed = results.filter((r) => !r.pass);
 console.log("\n---- " + (results.length - failed.length) + "/" + results.length + " passed ----");

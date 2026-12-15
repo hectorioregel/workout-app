@@ -127,8 +127,7 @@
           db("Seated DB shoulder press", "b-press", 3, 8, 12, 30, ""),
           db("DB curl", "c-curl", 2, 10, 12, 40, ""),
           db("Calf raise", "c-calf", 3, 15, 20, 30, "30 lb each hand · 1 s pause"),
-          ex("Dead bug", { id: "b-bug", bodyweight: true, sets: 3, repMin: 10, repMax: 10, reps: 10, notes: "per side" }),
-          ex("Push-ups", { id: "b-push", bodyweight: true, sets: 3, reps: 8, notes: "2 reps short of failure", optionalHome: true })
+          ex("Dead bug", { id: "b-bug", bodyweight: true, sets: 3, repMin: 10, repMax: 10, reps: 10, notes: "per side" })
         ]
       },
       {
@@ -140,7 +139,8 @@
           ex("Leg extension (machine)", { id: "b-ext", sets: 3, repMin: 12, repMax: 15, reps: 12, weight: 160, step: 10 }),
           ex("Leg curl (machine)", { id: "a-curl", sets: 3, repMin: 12, repMax: 15, reps: 12, weight: 160, step: 10 }),
           treadmillIntervals(),
-          ex("Supermans", { id: "c-superman", bodyweight: true, sets: 3, repMin: 10, repMax: 12, reps: 10, notes: "2 s hold at the top · done at home after the gym" })
+          ex("Supermans", { id: "c-superman", bodyweight: true, sets: 3, repMin: 10, repMax: 12, reps: 10, notes: "2 s hold at the top · done at home after the gym" }),
+          ex("Push-ups", { id: "b-push", bodyweight: true, sets: 3, reps: 8, notes: "2 reps short of failure" })
         ]
       }
     ];
@@ -539,6 +539,12 @@
     updateTimerButtons();
   }
 
+  function countsTowardDay(group, exercise) {
+    if (!exercise || exercise.retired || exercise.optionalHome) return false;
+    if (group && group.place === "Home" && exercise.id === "b-push") return false;
+    return true;
+  }
+
   function renderHome() {
     const dateLabel = formatLongDate(todayISO());
     const stats = sessionStats();
@@ -553,7 +559,7 @@
 
     const card = (g) => {
       const progress = groupProgress(g);
-      const count = g.exercises.filter((e) => !e.optionalHome && !e.retired).length
+      const count = g.exercises.filter((e) => countsTowardDay(g, e)).length
         + (g.id === "day-b" ? 1 : 0)
         + (g.id === "day-c" && !g.exercises.some((e) => e.id === "b-push") ? 1 : 0);
       const sub = (g.place ? g.place + " · " : "") + (progress.done
@@ -602,7 +608,7 @@
   function groupProgress(group) {
     let total = 0;
     let done = 0;
-    const counted = group.exercises.filter((exer) => exer && !exer.optionalHome && !exer.retired);
+    const counted = group.exercises.filter((exer) => countsTowardDay(group, exer));
     if (group.id === "day-c") {
       const shared = findExercise("b-push");
       if (shared && !counted.some((exer) => exer.id === "b-push")) counted.push(shared.exercise);
@@ -622,7 +628,7 @@
       return renderHome();
     }
     const stats = sessionStats();
-    const main = group.exercises.filter((exercise) => !exercise.optionalHome && !exercise.retired);
+    const main = group.exercises.filter((exercise) => countsTowardDay(group, exercise));
     if (group.id === "day-b") {
       const shared = findExercise("a-row");
       if (shared && !main.some((exercise) => exercise.id === shared.exercise.id)) {
@@ -636,7 +642,7 @@
     }
     const finishers = group.place === "Home"
       ? allExercises().map((row) => row.exercise).filter((exercise, index, list) =>
-        exercise.optionalHome && list.findIndex((other) => other.id === exercise.id) === index)
+        exercise.optionalHome && exercise.id !== "b-push" && list.findIndex((other) => other.id === exercise.id) === index)
       : [];
     const cards = main.map((exercise) => renderExercise(
       exercise,
