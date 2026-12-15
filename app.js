@@ -126,7 +126,6 @@
           db("DB hip thrust", "c-thrust", 3, 12, 15, 55, "one 55 lb dumbbell · 2 s squeeze"),
           db("Seated DB shoulder press", "b-press", 3, 8, 12, 30, ""),
           db("DB curl", "c-curl", 2, 10, 12, 40, ""),
-          db("Calf raise", "c-calf", 3, 15, 20, 30, "30 lb each hand · 1 s pause"),
           ex("Dead bug", { id: "b-bug", bodyweight: true, sets: 3, repMin: 10, repMax: 10, reps: 10, notes: "per side" })
         ]
       },
@@ -139,6 +138,7 @@
           ex("Leg extension (machine)", { id: "b-ext", sets: 3, repMin: 12, repMax: 15, reps: 12, weight: 160, step: 10 }),
           ex("Leg curl (machine)", { id: "a-curl", sets: 3, repMin: 12, repMax: 15, reps: 12, weight: 160, step: 10 }),
           treadmillIntervals(),
+          db("Calf raise", "c-calf", 3, 15, 20, 30, "30 lb each hand · 1 s pause"),
           ex("Supermans", { id: "c-superman", bodyweight: true, sets: 3, repMin: 10, repMax: 12, reps: 10, notes: "2 s hold at the top · done at home after the gym" }),
           ex("Push-ups", { id: "b-push", bodyweight: true, sets: 3, reps: 8, notes: "2 reps short of failure" })
         ]
@@ -149,7 +149,7 @@
   function defaultData() {
     return {
       version: 1,
-      planRev: 13,
+      planRev: 14,
       groups: phase1Groups(),
       activeSession: null,
       installTipDismissed: false,
@@ -174,10 +174,58 @@
   }
 
   function migrate(parsed) {
-    if (parsed && parsed.planRev >= 13 && Array.isArray(parsed.groups)) {
+    if (!parsed || !Array.isArray(parsed.groups)) {
+      return { data: freshStart(parsed || {}), changed: true };
+    }
+    if ((parsed.planRev || 0) >= 14) {
       return { data: parsed, changed: false };
     }
-    return { data: freshStart(parsed || {}), changed: true };
+    if (parsed.planRev === 13) {
+      return { data: moveCalfRaiseToGymDay(parsed), changed: true };
+    }
+    return { data: freshStart(parsed), changed: true };
+  }
+
+  function moveCalfRaiseToGymDay(parsed) {
+    let calf = null;
+    let source = null;
+    for (const group of parsed.groups) {
+      if (!group || !Array.isArray(group.exercises)) continue;
+      const kept = [];
+      for (const exercise of group.exercises) {
+        if (exercise && exercise.id === "c-calf") {
+          calf = keepCalf(calf, exercise);
+          if (!source) source = group;
+          continue;
+        }
+        kept.push(exercise);
+      }
+      group.exercises = kept;
+    }
+    const dayC = parsed.groups.find((group) => group && group.id === "day-c");
+    if (calf && dayC) {
+      if (!Array.isArray(dayC.exercises)) dayC.exercises = [];
+      const at = dayC.exercises.findIndex((exercise) =>
+        exercise && (exercise.id === "c-superman" || exercise.id === "b-push"));
+      dayC.exercises.splice(at === -1 ? dayC.exercises.length : at, 0, calf);
+    } else if (calf && source && Array.isArray(source.exercises)) {
+      source.exercises.push(calf);
+    }
+    parsed.planRev = 14;
+    return parsed;
+  }
+
+  function keepCalf(current, next) {
+    if (!current) return next;
+    const history = Array.isArray(current.history) ? current.history : [];
+    const seen = new Set(history.map((row) => row && row.id).filter(Boolean));
+    for (const row of next.history || []) {
+      if (!row || (row.id && seen.has(row.id))) continue;
+      history.push(row);
+      if (row.id) seen.add(row.id);
+    }
+    current.history = history;
+    return current;
   }
 
   function freshStart(parsed) {
@@ -201,7 +249,7 @@
     }
     return {
       version: 1,
-      planRev: 13,
+      planRev: 14,
       groups,
       activeSession: null,
       installTipDismissed: !!parsed.installTipDismissed,
