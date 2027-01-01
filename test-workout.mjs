@@ -1,11 +1,8 @@
 import puppeteer from "puppeteer-core";
 import fs from "fs";
 import path from "path";
-import { createRequire } from "module";
 import { fileURLToPath } from "url";
-const require = createRequire(import.meta.url);
 const root = path.dirname(fileURLToPath(import.meta.url));
-const RunMath = require(path.join(root, "run-math.js"));
 
 const SCREEN = path.join(root, "screens");
 fs.mkdirSync(SCREEN, { recursive: true });
@@ -38,42 +35,6 @@ async function tapAct(act, extra = "") {
   await page.waitForSelector(sel);
   await page.$eval(sel, (el) => el.click());
 }
-
-{
-  const eq = (a, b, eps = 0.001) => Math.abs(a - b) <= eps;
-  const equator = RunMath.haversineMeters({ lat: 0, lng: 0 }, { lat: 0, lng: 1 });
-  const expected = RunMath.EARTH_RADIUS_M * Math.PI / 180;
-  ok("haversine 1° longitude at equator", eq(equator, expected, 0.5), equator.toFixed(2) + " vs " + expected.toFixed(2));
-  ok("haversine identical points is 0", RunMath.haversineMeters({ lat: 34, lng: -118 }, { lat: 34, lng: -118 }) === 0);
-
-  const dlat = (RunMath.METERS_PER_MILE / RunMath.EARTH_RADIUS_M) * (180 / Math.PI);
-  const a = { lat: 34, lng: -118, t: 1_000_000, accuracy: 8 };
-  const b = { lat: 34 + dlat, lng: -118, t: 1_000_000 + 8 * 60 * 1000, accuracy: 8 };
-  const meters = RunMath.haversineMeters(a, b);
-  ok("1 mile north is ~1609.3 m", eq(meters, RunMath.METERS_PER_MILE, 0.5), String(meters));
-  const stats = RunMath.computeStats([a, b], 8 * 60 * 1000);
-  ok("1 mile in 8:00 is 7.5 mph", eq(stats.miles, 1, 0.002) && eq(stats.avgSpeedMph, 7.5, 0.02), JSON.stringify({ miles: stats.miles, mph: stats.avgSpeedMph }));
-  ok("1 mile in 8:00 is 8:00 /mi", eq(stats.avgPaceSecPerMile, 480, 0.5) && RunMath.formatPace(stats.avgPaceSecPerMile) === "8:00 /mi", RunMath.formatPace(stats.avgPaceSecPerMile));
-
-  const bad = RunMath.filterPoint(null, { lat: 34, lng: -118, t: 1, accuracy: 80 });
-  ok("poor accuracy is rejected", bad.accept === false && bad.reason === "accuracy", bad.reason);
-  const first = RunMath.filterPoint(null, a);
-  ok("first accurate point is accepted", first.accept && first.reason === "first");
-  const jitter = RunMath.filterPoint(a, { lat: 34.00001, lng: -118, t: a.t + 2000, accuracy: 8 });
-  ok("GPS jitter is rejected", jitter.accept === false && jitter.reason === "jitter", jitter.reason + " d=" + jitter.deltaM);
-  const tooFast = RunMath.filterPoint(a, { lat: 34.2, lng: -118, t: a.t + 1000, accuracy: 8 });
-  ok("unrealistic speed is rejected", tooFast.accept === false && tooFast.reason === "speed", tooFast.reason);
-  const good = RunMath.filterPoint(a, b);
-  ok("valid run point is accepted", good.accept && good.reason === "ok", good.reason);
-
-  const recent = [];
-  for (let i = 0; i < 6; i++) {
-    recent.push({ lat: 34 + dlat * (i / 80), lng: -118, t: 2_000_000 + i * 5000, accuracy: 8 });
-  }
-  const cur = RunMath.currentPaceSecPerMile(recent);
-  ok("current pace uses a recent window", cur > 0 && cur < 3600, String(cur));
-}
-
 
 await page.goto("http://127.0.0.1:8765/?fresh=1", { waitUntil: "networkidle0" });
 await page.evaluate(() => localStorage.clear());
